@@ -1,5 +1,9 @@
 # API
 
-`POST /api/upload` accepts multipart `files`, optional `expires_in`, and `delete_after_download`. `POST /api/text` accepts JSON with `content` and the same options. Successful creation returns `token`, formatted `code`, `url`, `expires_at`, and a one-time `delete_secret`.
+`POST /api/upload` accepts multipart `files`, optional `expires_in` (seconds), and `delete_after_download`. `POST /api/text` accepts JSON with `content` and the same options. Creation returns the share link, code, expiry and sender-only `delete_secret`. Send that secret in the `X-Delete-Secret` header to `DELETE /api/share/<token>` to revoke access.
 
-`GET /api/share/<token>` returns safe share metadata and text content. `GET /api/download/<token>/<file_id>` serves standard file shares, while one-time (`delete_after_download=true`) shares require `POST /api/download/<token>/<file_id>` to prevent unintended consumption by crawlers and prefetchers. `POST /api/consume/<token>` records successful text copying. `GET /api/lookup/<code>` resolves a formatted code. Explicit deletion requires `X-Delete-Secret` from the creation response.
+`GET /api/share/<token>` returns metadata and reusable text. For one-time text, the content is null. An explicit `POST /api/consume/<token>` returns the one-time text and closes the share. For reusable text the same endpoint records a copy.
+
+`GET /api/download/<token>/<file_id>` downloads a reusable file. One-time single-file downloads require POST. For a one-time share with multiple files, use `POST /api/download/<token>/all` to receive one ZIP. This endpoint also supports reusable file shares. The server closes a one-time share when it serves the prepared download. If the connection breaks afterward, the link is already closed.
+
+`GET /api/lookup/<code>` resolves a formatted code.

@@ -5,23 +5,43 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>QuickDrop – Shared Content</title>
   <meta name="description" content="View temporary shared content on QuickDrop. Private, secure, and expires automatically.">
+  <meta name="theme-color" content="#18794e">
   <!-- Dynamic user shares contain private and temporary content; exclude from search engine index -->
   <meta name="robots" content="noindex, nofollow">
 
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
   <div class="shell">
-    <nav class="nav">
-      <a class="brand" href="/">QUICK<span>DROP</span></a>
-      <a href="/">Create a share →</a>
+    <nav class="nav" aria-label="Primary">
+      <a class="brand" href="/">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="12" height="12" rx="3.2" fill="#18794e"/>
+          <rect x="17.5" y="2.5" width="12" height="12" rx="3.2" fill="#18794e"/>
+          <rect x="2.5" y="17.5" width="12" height="12" rx="3.2" fill="#18794e"/>
+          <rect x="17.5" y="17.5" width="12" height="12" rx="3.2" fill="#c9f36b"/>
+        </svg>
+        <span><strong style="color:var(--ink)">QUICK</strong><span>DROP</span></span>
+      </a>
+      <a class="nav-action" href="/">Create a share <span aria-hidden="true">→</span></a>
     </nav>
-    <main>
+    <main class="centered-page">
       <section id="share-app" class="panel share-card">
-        <p class="center note">Loading your share…</p>
+        <div class="loading-state" role="status">
+          <div class="spinner" aria-hidden="true"></div>
+          <span>Loading your share…</span>
+        </div>
       </section>
     </main>
   </div>
+  <footer class="footer">
+    <span>QuickDrop — a temporary bridge between your devices.</span>
+    <div class="footer-links">
+      <a href="/">Create share</a>
+      <a href="/open">Open a code</a>
+    </div>
+  </footer>
   <script src="/js/config.js"></script>
   <script src="/js/common.js"></script>
   <script src="/js/share.js"></script>

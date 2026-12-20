@@ -46,5 +46,6 @@ def remove_share(share, storage):
             storage.delete(item.blob_name)
         except Exception:
             __import__('flask').current_app.logger.exception("Could not delete blob for share %s", share.id)
+    share.text_content = None
     share.status = "deleted"
     db.session.commit()

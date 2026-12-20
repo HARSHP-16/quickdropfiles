@@ -2,11 +2,15 @@ import hashlib
 import hmac
 import mimetypes
 import re
-from datetime import timezone
+from datetime import datetime, timezone
+from pathlib import Path
+from shutil import copyfileobj
+from tempfile import TemporaryFile
+from zipfile import ZipFile
 from flask import Blueprint, Response, current_app, jsonify, request, send_file
 from werkzeug.utils import secure_filename
 from backend.extensions import db, limiter
-from backend.models import StoredFile
+from backend.models import Share, StoredFile
 from backend.services.share_service import ShareUnavailable, create_share, get_active_share, remove_share
 
 api = Blueprint("api", __name__, url_prefix="/api")
@@ -110,7 +114,8 @@ def get_share(token):
     if not _valid_token(token):
         return _json({"error": "Invalid share token."}, 404)
     try:
-        return _json(_share_data(get_active_share(token)))
+        share = get_active_share(token)
+        return _json(_share_data(share, include_text=not share.delete_after_download))
     except ShareUnavailable as exc:
         is_expired = "expired" in str(exc).lower()
         return _json({"error": "This share has expired." if is_expired else "This share is no longer available.",
@@ -154,33 +159,87 @@ def lookup(code):
         return _json({"error": "Invalid or expired share code."}, 404)
 
 
+def _claim_once(share):
+    # The conditional write arbitrates concurrent requests before any bytes are served.
+    changed = Share.query.filter(
+        Share.id == share.id, Share.status == "active",
+        Share.expires_at > datetime.now(timezone.utc),
+    ).update({
+        Share.status: "deleted", Share.text_content: None,
+        Share.download_count: Share.download_count + 1,
+    }, synchronize_session=False)
+    if not changed:
+        db.session.rollback()
+        return False
+    db.session.commit()
+    return True
+
+
+def _bundle(files, storage):
+    archive = TemporaryFile()
+    names = set()
+    try:
+        with ZipFile(archive, "w") as zip_file:
+            for file in files:
+                name = file.original_filename
+                path = Path(name)
+                number = 2
+                while name.casefold() in names:
+                    name = f"{path.stem} ({number}){path.suffix}"
+                    number += 1
+                names.add(name.casefold())
+                with storage.open(file.blob_name) as source, zip_file.open(name, "w") as member:
+                    copyfileobj(source, member)
+        archive.seek(0)
+        return archive
+    except Exception:
+        archive.close()
+        raise
+
+
+@api.post("/download/<token>/all")
 @api.route("/download/<token>/<int:file_id>", methods=["GET", "POST"])
 @limiter.limit("60 per hour")
-def download(token, file_id):
+def download(token, file_id=None):
     if not _valid_token(token):
         return _json({"error": "Invalid share token."}, 404)
     try:
         share = get_active_share(token)
     except ShareUnavailable as exc:
-        is_expired = "expired" in str(exc).lower()
-        return _json({"error": "This share has expired." if is_expired else "This share is no longer available."}, 410)
-    if request.method == "GET" and share.delete_after_download:
+        return _json({"error": str(exc)}, 410)
+    if share.delete_after_download and request.method != "POST":
         return _json({"error": "Use POST for one-time downloads."}, 405)
-    file = next((f for f in share.files if f.id == file_id), None)
-    if not file:
+    if share.share_type != "file":
         return _json({"error": "File not found."}, 404)
+    files = share.files
+    storage = current_app.extensions["storage"]
+    if file_id is not None and share.delete_after_download and len(files) > 1:
+        return _json({"error": "Download all files together for this one-time share."}, 409)
+    handle = None
     try:
-        handle = current_app.extensions["storage"].open(file.blob_name)
-        response = send_file(handle, mimetype=file.content_type, as_attachment=True, download_name=file.original_filename)
-        response.headers["Cache-Control"] = "no-store"
-        share.download_count += 1
-        if share.delete_after_download:
-            # An open local file handle remains readable for this response; cleanup runs immediately.
-            remove_share(share, current_app.extensions["storage"])
+        if file_id is None:
+            handle = _bundle(files, storage)
+            name, mime = "QuickDrop.zip", "application/zip"
         else:
+            file = next((f for f in files if f.id == file_id), None)
+            if file is None:
+                return _json({"error": "File not found."}, 404)
+            handle = storage.open(file.blob_name)
+            name, mime = file.original_filename, file.content_type
+        response = send_file(handle, mimetype=mime, as_attachment=True, download_name=name)
+        response.headers["Cache-Control"] = "no-store"
+        if share.delete_after_download:
+            if not _claim_once(share):
+                handle.close()
+                return _json({"error": "This share is no longer available."}, 410)
+            remove_share(share, storage)
+        elif request.method != "HEAD":
+            share.download_count += 1
             db.session.commit()
         return response
     except Exception:
+        if handle is not None:
+            handle.close()
         current_app.logger.exception("Download failed")
         return _json({"error": "The file could not be downloaded."}, 500)
 
@@ -193,15 +252,16 @@ def consume_text(token):
     try:
         share = get_active_share(token)
     except ShareUnavailable as exc:
-        is_expired = "expired" in str(exc).lower()
-        return _json({"error": "This share has expired." if is_expired else "This share is no longer available."}, 410)
+        return _json({"error": str(exc)}, 410)
     if share.share_type != "text":
         return _json({"error": "This endpoint only handles text shares."}, 400)
-    share.download_count += 1
     if share.delete_after_download:
-        remove_share(share, current_app.extensions["storage"])
-    else:
-        db.session.commit()
+        content = share.text_content
+        if not _claim_once(share):
+            return _json({"error": "This share is no longer available."}, 410)
+        return _json({"success": True, "text_content": content})
+    share.download_count += 1
+    db.session.commit()
     return _json({"success": True})
 
 

@@ -7,19 +7,20 @@
   <meta name="description" content="QuickDrop is a secure, fast, account-free file and text sharing platform with expiring links, QR codes, and simple sharing.">
   <link rel="canonical" href="https://quickdropfiles.vercel.app/">
   <meta name="robots" content="index, follow">
-  
+  <meta name="theme-color" content="#18794e">
+
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://quickdropfiles.vercel.app/">
   <meta property="og:title" content="QuickDrop – Secure File &amp; Text Sharing">
   <meta property="og:description" content="QuickDrop is a secure, fast, account-free file and text sharing platform with expiring links, QR codes, and simple sharing.">
   <meta property="og:site_name" content="QuickDrop">
-  
+
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="QuickDrop – Secure File &amp; Text Sharing">
   <meta name="twitter:description" content="QuickDrop is a secure, fast, account-free file and text sharing platform with expiring links, QR codes, and simple sharing.">
-  
+
   <!-- Structured Data (JSON-LD) -->
   <script type="application/ld+json">
   {
@@ -34,13 +35,22 @@
   }
   </script>
 
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
   <div class="shell">
-    <nav class="nav">
-      <a class="brand" href="/">QUICK<span>DROP</span></a>
-      <a href="/open">Open a code →</a>
+    <nav class="nav" aria-label="Primary">
+      <a class="brand" href="/">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="12" height="12" rx="3.2" fill="#18794e"/>
+          <rect x="17.5" y="2.5" width="12" height="12" rx="3.2" fill="#18794e"/>
+          <rect x="2.5" y="17.5" width="12" height="12" rx="3.2" fill="#18794e"/>
+          <rect x="17.5" y="17.5" width="12" height="12" rx="3.2" fill="#c9f36b"/>
+        </svg>
+        <span><strong style="color:var(--ink)">QUICK</strong><span>DROP</span></span>
+      </a>
+      <a class="nav-action" href="/open">Open a code <span aria-hidden="true">→</span></a>
     </nav>
     <main>
       <section class="hero">
@@ -49,53 +59,145 @@
         <p>Drop files or paste text, scan the QR on your other device, and you’re done.</p>
       </section>
       <section class="panel">
-        <div class="tabs">
-          <button class="tab active" data-mode="files">Files</button>
-          <button class="tab" data-mode="text">Paste text</button>
+        <div class="tabs" role="tablist" aria-label="Share mode">
+          <button class="tab active" type="button" role="tab" aria-selected="true" aria-controls="file-form" data-mode="files">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>
+            Files
+          </button>
+          <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="text-form" data-mode="text">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
+            Paste text
+          </button>
         </div>
         <form id="file-form">
-          <div id="dropzone" class="dropzone">
-            <span aria-hidden="true">↥</span>
+          <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Choose files to share">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            </div>
             <strong>Drop files here</strong>
             <small>or click to browse · up to 5 files, 100 MB each</small>
-            <input id="files" type="file" multiple hidden>
+          </div>
+          <input id="files" type="file" multiple hidden>
+          <div id="file-summary" class="file-summary hidden">
+            <span id="file-summary-text"></span>
+            <button id="clear-files" class="clear-files" type="button">Clear all</button>
           </div>
           <ul id="file-list" class="file-list"></ul>
           <div class="options">
-            <span>Expires in 1 hour</span>
-            <label><input id="file-delete" type="checkbox"> Delete after first download</label>
+            <div class="expiry">
+              <span class="expiry-label" id="file-expiry-label">Expires in</span>
+              <select id="file-expiry" aria-labelledby="file-expiry-label">
+                <option value="900">15 minutes</option>
+                <option value="3600" selected>1 hour</option>
+                <option value="21600">6 hours</option>
+                <option value="86400">24 hours</option>
+              </select>
+            </div>
+            <label class="one-time-option"><input id="file-delete" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span><span class="option-copy"><strong>Delete after first download</strong><small>The link closes when the download starts. Multiple files arrive in one ZIP.</small></span></label>
           </div>
-          <button class="button" type="submit">Create secure share →</button>
+          <button class="button button-block" type="submit">Create secure share →</button>
         </form>
+        <div id="transfer" class="transfer" hidden>
+          <label for="progress" id="upload-state" role="status">Uploading…</label>
+          <progress id="progress" max="100"></progress>
+          <button id="cancel-upload" type="button" class="secondary">Cancel upload</button>
+        </div>
         <form id="text-form" class="hidden">
-          <textarea id="text" placeholder="Paste text, a link, or a note…"></textarea>
-          <div class="options">
-            <span>Expires in 1 hour</span>
-            <label><input id="text-delete" type="checkbox"> Delete after first copy</label>
+          <textarea id="text" aria-label="Text to share" placeholder="Paste text, a link, or a note…"></textarea>
+          <div class="text-meta">
+            <span>Plain text, links, or code snippets</span>
+            <span id="text-counter">0 chars · max 1 MB</span>
           </div>
-          <button class="button" type="submit">Create secure share →</button>
+          <div class="options">
+            <div class="expiry">
+              <span class="expiry-label" id="text-expiry-label">Expires in</span>
+              <select id="text-expiry" aria-labelledby="text-expiry-label">
+                <option value="900">15 minutes</option>
+                <option value="3600" selected>1 hour</option>
+                <option value="21600">6 hours</option>
+                <option value="86400">24 hours</option>
+              </select>
+            </div>
+            <label class="one-time-option"><input id="text-delete" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span><span class="option-copy"><strong>One-time text</strong><small>Text stays hidden until the recipient chooses to reveal and copy it.</small></span></label>
+          </div>
+          <button class="button button-block" type="submit">Create secure share →</button>
         </form>
         <p id="error" class="error" role="alert"></p>
         <section id="result" class="result hidden">
-          <div class="check">✓</div>
-          <div class="eyebrow">Share ready</div>
-          <img id="qr" class="qr" alt="QR code for this share">
-          <div id="code" class="code"></div>
-          <div class="linkbox">
-            <input id="share-url" readonly>
-            <button id="copy-link" class="button" type="button">Copy link</button>
+          <div class="result-grid">
+            <div class="result-qr">
+              <div class="qr-frame">
+                <img id="qr" class="qr" alt="QR code for this share">
+                <span class="qr-caption" id="qr-caption">Scan with your phone camera</span>
+              </div>
+            </div>
+            <div class="result-details">
+              <div class="result-head">
+                <div class="result-title-group">
+                  <div class="check" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                  </div>
+                  <h2 class="result-title">Share ready</h2>
+                </div>
+                <div class="result-meta">
+                  <div class="timer">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                    <span>Expires in <b id="countdown"></b></span>
+                  </div>
+                  <div id="one-time-badge" class="one-time-pill hidden">One-time share</div>
+                </div>
+              </div>
+              <div class="result-field">
+                <span class="result-label">Share code</span>
+                <div class="code-row">
+                  <div id="code" class="code"></div>
+                  <button id="copy-code" class="copy-chip" type="button">Copy code</button>
+                </div>
+              </div>
+              <div class="result-field">
+                <label class="result-label" for="share-url">Share link</label>
+                <div class="linkbox">
+                  <input id="share-url" type="text" readonly>
+                  <button id="copy-link" class="button" type="button">Copy link</button>
+                </div>
+              </div>
+              <div class="actions" id="result-actions">
+                <a class="secondary" href="/">Create another share</a>
+                <button id="delete-share" type="button" class="secondary danger">Delete share now</button>
+              </div>
+            </div>
           </div>
-          <div class="timer">◷ Expires in <b id="countdown"></b></div>
         </section>
       </section>
       <div class="feature-row">
-        <div class="feature">No signup. No app. Your content is automatically removed after it expires.</div>
-        <div class="feature">Share links, QR codes, and short codes work across phones and computers.</div>
-        <div class="feature">Delete-after-download is available for one-time transfers.</div>
+        <div class="feature">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div><strong>Auto-expiring</strong>No signup. No app. Your content is automatically removed after it expires.</div>
+        </div>
+        <div class="feature">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4v4h-4z"/><path d="M21 14v.01"/></svg>
+          </div>
+          <div><strong>Any device</strong>Share links, QR codes, and short codes work across phones and computers.</div>
+        </div>
+        <div class="feature">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          </div>
+          <div><strong>One-time transfers</strong>Delete-after-download is available for one-time transfers.</div>
+        </div>
       </div>
     </main>
   </div>
-  <footer class="footer">QuickDrop — a temporary bridge between your devices.</footer>
+  <footer class="footer">
+    <span>QuickDrop — a temporary bridge between your devices.</span>
+    <div class="footer-links">
+      <a href="/">Create share</a>
+      <a href="/open">Open a code</a>
+    </div>
+  </footer>
   <script src="/js/config.js"></script>
   <script src="/js/common.js"></script>
   <script src="/js/upload.js"></script>

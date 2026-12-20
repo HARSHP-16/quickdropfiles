@@ -7,6 +7,7 @@
   <meta name="description" content="Enter a 12-character QuickDrop share code to access shared files or text across your devices securely.">
   <link rel="canonical" href="https://quickdropfiles.vercel.app/open">
   <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#18794e">
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
@@ -20,34 +21,81 @@
   <meta name="twitter:title" content="Open a Share Code – QuickDrop">
   <meta name="twitter:description" content="Enter a 12-character QuickDrop share code to access shared files or text across your devices securely.">
 
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
   <div class="shell">
-    <nav class="nav">
-      <a class="brand" href="/">QUICK<span>DROP</span></a>
+    <nav class="nav" aria-label="Primary">
+      <a class="brand" href="/">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="12" height="12" rx="3.2" fill="#18794e"/>
+          <rect x="17.5" y="2.5" width="12" height="12" rx="3.2" fill="#18794e"/>
+          <rect x="2.5" y="17.5" width="12" height="12" rx="3.2" fill="#18794e"/>
+          <rect x="17.5" y="17.5" width="12" height="12" rx="3.2" fill="#c9f36b"/>
+        </svg>
+        <span><strong style="color:var(--ink)">QUICK</strong><span>DROP</span></span>
+      </a>
+      <a class="nav-action" href="/">Create a share <span aria-hidden="true">→</span></a>
     </nav>
-    <main>
+    <main class="centered-page">
       <section class="panel share-card center">
         <div class="eyebrow">Have a code?</div>
         <h1>Open a share</h1>
         <p class="note">Enter the 12-character code shown on the other device.</p>
         <form id="form">
-          <input id="code" placeholder="ABCD-EFGH-IJKL" autocomplete="off" aria-label="Share code">
-          <p><button class="button">Open share →</button></p>
-          <p id="error" class="error"></p>
+          <input id="code" class="code-input" type="text" placeholder="ABCD-EFGH-IJKL" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" aria-label="Share code">
+          <button id="open-btn" class="button button-block open-submit" type="submit">Open share →</button>
+          <p id="error" class="error" role="alert"></p>
         </form>
+        <p class="helper-link">Need to send something instead? <a href="/">Create a new share</a></p>
       </section>
     </main>
   </div>
+  <footer class="footer">
+    <span>QuickDrop — a temporary bridge between your devices.</span>
+    <div class="footer-links">
+      <a href="/">Create share</a>
+      <a href="/open">Open a code</a>
+    </div>
+  </footer>
   <script src="/js/config.js"></script>
   <script>
+    const codeInput = document.querySelector('#code');
+    const openBtn = document.querySelector('#open-btn');
+    const errorEl = document.querySelector('#error');
+
+    codeInput.addEventListener('input', () => {
+      const raw = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      const parts = raw.match(/.{1,4}/g);
+      codeInput.value = parts ? parts.join('-') : '';
+      errorEl.textContent = '';
+    });
+
     document.querySelector('#form').onsubmit = async e => {
       e.preventDefault();
-      let r = await fetch(`${API_BASE_URL}/api/lookup/` + encodeURIComponent(document.querySelector('#code').value.trim()));
-      let d = await r.json();
-      if (r.ok) location.href = d.url;
-      else document.querySelector('#error').textContent = d.error;
+      const value = codeInput.value.trim();
+      errorEl.textContent = '';
+      if (!value) {
+        errorEl.textContent = 'Enter a share code first.';
+        codeInput.focus();
+        return;
+      }
+      openBtn.disabled = true;
+      openBtn.textContent = 'Opening…';
+      try {
+        const r = await fetch(`${API_BASE_URL}/api/lookup/` + encodeURIComponent(value));
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.url) {
+          location.href = d.url;
+          return;
+        }
+        errorEl.textContent = d.error || 'Invalid or expired share code.';
+      } catch {
+        errorEl.textContent = 'Connection lost. Check your connection and try again.';
+      }
+      openBtn.disabled = false;
+      openBtn.textContent = 'Open share →';
     };
   </script>
 </body>

@@ -11,8 +11,9 @@ def test_text_share_lookup_and_consume(client):
     data = response.json
     assert data['code'].count('-') == 2
     assert client.get('/api/lookup/' + data['code']).status_code == 200
-    assert client.get('/api/share/' + data['token']).json['text_content'] == 'hello QuickDrop'
-    assert client.post('/api/consume/' + data['token']).status_code == 200
+    assert client.get('/api/share/' + data['token']).json['text_content'] is None
+    assert client.post('/api/consume/' + data['token']).json['text_content'] == 'hello QuickDrop'
+    assert client.post('/api/consume/' + data['token']).status_code == 410
     assert client.get('/api/share/' + data['token']).status_code == 410
 
 def test_file_upload_download_and_filename_safety(client):
@@ -109,3 +110,31 @@ def test_cors_configuration(client):
     assert res_options.status_code == 200
     assert res_options.headers.get('Access-Control-Allow-Origin') == 'https://quickdropfiles.vercel.app'
     assert 'X-Delete-Secret' in res_options.headers.get('Access-Control-Allow-Headers', '')
+
+
+def test_one_time_bundle_preserves_files_until_archive_ready(client, app):
+    from zipfile import ZipFile
+
+    share = client.post('/api/upload', data={
+        'files': [(io.BytesIO(b'one'), 'a.txt'), (io.BytesIO(b'two'), 'a.txt')],
+        'delete_after_download': 'true',
+        'expires_in': '900',
+    }).json
+    assert datetime.fromisoformat(share['expires_at']) - datetime.fromisoformat(share['created_at']) < timedelta(minutes=16)
+    assert client.post(share['files'][0]['download_url']).status_code == 409
+    path = '/api/download/' + share['token'] + '/all'
+    with patch.object(app.extensions['storage'], 'open', side_effect=OSError):
+        assert client.post(path).status_code == 500
+    response = client.post(path)
+    assert response.status_code == 200
+    with ZipFile(io.BytesIO(response.data)) as archive:
+        assert [archive.read(name) for name in archive.namelist()] == [b'one', b'two']
+    assert client.post(path).status_code == 410
+
+
+def test_sender_can_revoke_with_creation_secret(client):
+    share = client.post('/api/text', json={'content': 'private'}).json
+    path = '/api/share/' + share['token']
+    assert client.delete(path).status_code == 403
+    assert client.delete(path, headers={'X-Delete-Secret': share['delete_secret']}).status_code == 200
+    assert client.get(path).status_code == 410
