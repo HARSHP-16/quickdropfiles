@@ -184,8 +184,19 @@ def download(token, file_id):
         return _json({"error": "Use POST for one-time downloads."}, 405)
     if share.share_type != "file":
         return _json({"error": "File not found."}, 404)
-    file = next((item for item in share.files if item.id == file_id), None)
+    if share.delete_after_download:
+        # Serialize downloads from this share until the file removal and count commit together.
+        active = Share.query.filter(
+            Share.id == share.id, Share.status == "active",
+            Share.expires_at > datetime.now(timezone.utc),
+        ).update({Share.download_count: Share.download_count + 1}, synchronize_session=False)
+        if not active:
+            db.session.rollback()
+            return _json({"error": "This share is no longer available."}, 410)
+    files = StoredFile.query.filter_by(share_id=share.id)
+    file = files.filter_by(id=file_id).first()
     if file is None:
+        db.session.rollback()
         return _json({"error": "File not found."}, 404)
     storage = current_app.extensions["storage"]
     handle = None
@@ -195,10 +206,16 @@ def download(token, file_id):
                              download_name=file.original_filename)
         response.headers["Cache-Control"] = "no-store"
         if share.delete_after_download:
-            if not _claim_once(share):
-                handle.close()
-                return _json({"error": "This share is no longer available."}, 410)
-            remove_share(share, storage)
+            blob_name = file.blob_name
+            db.session.delete(file)
+            db.session.flush()
+            if files.first() is None:
+                share.status = "deleted"
+            db.session.commit()
+            try:
+                storage.delete(blob_name)
+            except Exception:
+                current_app.logger.exception("Could not delete downloaded blob %s", blob_name)
         elif request.method != "HEAD":
             share.download_count += 1
             db.session.commit()
@@ -206,6 +223,7 @@ def download(token, file_id):
     except Exception:
         if handle is not None:
             handle.close()
+        db.session.rollback()
         current_app.logger.exception("Download failed")
         return _json({"error": "The file could not be downloaded."}, 500)
 

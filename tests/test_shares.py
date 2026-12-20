@@ -130,6 +130,12 @@ def test_multi_file_share_downloads_individual_file(client, app, once):
     assert response.data == b'two'
     assert response.headers['Content-Disposition'] == 'attachment; filename=b.txt'
     if once:
+        assert client.post(chosen['download_url']).status_code == 404
+        remaining = client.get('/api/share/' + share['token']).json
+        assert remaining['files'] == [first]
+        assert remaining['download_count'] == 1
+        assert len(list(app.config['UPLOAD_FOLDER'].iterdir())) == 1
+        assert client.post(first['download_url']).data == b'one'
         assert client.get('/api/share/' + share['token']).status_code == 410
         assert client.post(first['download_url']).status_code == 410
         assert not list(app.config['UPLOAD_FOLDER'].iterdir())

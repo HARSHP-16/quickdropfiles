@@ -204,7 +204,7 @@ function showResult(data) {
   if (oneTimeBadge) {
     oneTimeBadge.classList.toggle('hidden', !data.delete_after_download);
     if (data.delete_after_download) {
-      oneTimeBadge.textContent = data.share_type === 'text' ? 'One-time text' : 'Delete after first download';
+      oneTimeBadge.textContent = data.share_type === 'text' ? 'One-time text' : 'Delete each file after download';
     }
   }
 

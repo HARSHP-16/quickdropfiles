@@ -98,7 +98,7 @@ function renderText(share, status) {
 function renderFiles(share, status) {
   const once = share.delete_after_download;
   if (once) {
-    app.append(oneTimeNotice('Downloading one file deletes the entire share.'));
+    app.append(oneTimeNotice('Each file can be downloaded once. The link closes after the last file is downloaded.'));
   }
 
   const group = element('fieldset', undefined, 'file-group');
@@ -118,12 +118,12 @@ function renderFiles(share, status) {
     info.append(nameEl, meta);
 
     const download = action('Download', async button => {
-      if (once) group.disabled = true;
       let response;
       try {
         response = await apiResponse(file.download_url, 'POST');
       } catch (err) {
-        group.disabled = err.status === 410;
+        if (err.status === 410) group.disabled = true;
+        if (once && err.status === 404) row.remove();
         throw err;
       }
       const url = URL.createObjectURL(await response.blob());
@@ -134,7 +134,8 @@ function renderFiles(share, status) {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      setStatus(status, once ? 'Download started. The entire share has been deleted.' : 'Download started.');
+      if (once) button.textContent = 'Downloaded';
+      setStatus(status, `Download started for ${file.name}.`);
       button.disabled = once;
     }, status);
     download.setAttribute('aria-label', `Download ${file.name}`);
