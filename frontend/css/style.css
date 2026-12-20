@@ -336,7 +336,9 @@ main.centered-page {
   list-style: none;
   margin: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  width: 100%;
 }
 
 .file-list:empty {
@@ -347,11 +349,14 @@ main.centered-page {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #fbfdfb;
   font-size: 0.9rem;
+  overflow: hidden;
 }
 
 .file-chip-icon {
@@ -384,6 +389,7 @@ main.centered-page {
   font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .file-list .remove-file {
@@ -396,6 +402,7 @@ main.centered-page {
   cursor: pointer;
   padding: 5px 9px;
   border-radius: 8px;
+  flex-shrink: 0;
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 
@@ -998,6 +1005,7 @@ textarea {
 
 .result-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
 }
 
@@ -1369,6 +1377,9 @@ textarea {
 
 /* Share viewer: files */
 .file-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 14px;
   overflow: hidden;
@@ -1379,6 +1390,8 @@ textarea {
   display: flex;
   gap: 14px;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   padding: 14px 16px;
   border-bottom: 1px solid var(--line);
 }
@@ -1445,10 +1458,6 @@ textarea {
   padding: 9px 15px;
   font-size: 0.88rem;
   flex-shrink: 0;
-}
-
-.bundle-wrap {
-  margin-top: 16px;
 }
 
 /* Share viewer: text & one-time warning */

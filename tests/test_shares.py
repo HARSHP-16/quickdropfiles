@@ -1,6 +1,7 @@
 import io
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
+import pytest
 from backend.extensions import db
 from backend.models import Share
 from backend.services.storage import AzureBlobStorage, create_storage
@@ -112,24 +113,29 @@ def test_cors_configuration(client):
     assert 'X-Delete-Secret' in res_options.headers.get('Access-Control-Allow-Headers', '')
 
 
-def test_one_time_bundle_preserves_files_until_archive_ready(client, app):
-    from zipfile import ZipFile
-
+@pytest.mark.parametrize('once', [False, True])
+def test_multi_file_share_downloads_individual_file(client, app, once):
     share = client.post('/api/upload', data={
-        'files': [(io.BytesIO(b'one'), 'a.txt'), (io.BytesIO(b'two'), 'a.txt')],
-        'delete_after_download': 'true',
+        'files': [(io.BytesIO(b'one'), 'a.txt'), (io.BytesIO(b'two'), 'b.txt')],
+        'delete_after_download': str(once),
         'expires_in': '900',
     }).json
     assert datetime.fromisoformat(share['expires_at']) - datetime.fromisoformat(share['created_at']) < timedelta(minutes=16)
-    assert client.post(share['files'][0]['download_url']).status_code == 409
-    path = '/api/download/' + share['token'] + '/all'
+    first, chosen = share['files']
     with patch.object(app.extensions['storage'], 'open', side_effect=OSError):
-        assert client.post(path).status_code == 500
-    response = client.post(path)
+        assert client.post(chosen['download_url']).status_code == 500
+    assert client.get('/api/share/' + share['token']).json['download_count'] == 0
+    response = client.post(chosen['download_url'])
     assert response.status_code == 200
-    with ZipFile(io.BytesIO(response.data)) as archive:
-        assert [archive.read(name) for name in archive.namelist()] == [b'one', b'two']
-    assert client.post(path).status_code == 410
+    assert response.data == b'two'
+    assert response.headers['Content-Disposition'] == 'attachment; filename=b.txt'
+    if once:
+        assert client.get('/api/share/' + share['token']).status_code == 410
+        assert client.post(first['download_url']).status_code == 410
+        assert not list(app.config['UPLOAD_FOLDER'].iterdir())
+    else:
+        assert client.get('/api/share/' + share['token']).json['download_count'] == 1
+        assert client.post(first['download_url']).data == b'one'
 
 
 def test_sender_can_revoke_with_creation_secret(client):

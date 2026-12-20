@@ -3,10 +3,6 @@ import hmac
 import mimetypes
 import re
 from datetime import datetime, timezone
-from pathlib import Path
-from shutil import copyfileobj
-from tempfile import TemporaryFile
-from zipfile import ZipFile
 from flask import Blueprint, Response, current_app, jsonify, request, send_file
 from werkzeug.utils import secure_filename
 from backend.extensions import db, limiter
@@ -175,32 +171,9 @@ def _claim_once(share):
     return True
 
 
-def _bundle(files, storage):
-    archive = TemporaryFile()
-    names = set()
-    try:
-        with ZipFile(archive, "w") as zip_file:
-            for file in files:
-                name = file.original_filename
-                path = Path(name)
-                number = 2
-                while name.casefold() in names:
-                    name = f"{path.stem} ({number}){path.suffix}"
-                    number += 1
-                names.add(name.casefold())
-                with storage.open(file.blob_name) as source, zip_file.open(name, "w") as member:
-                    copyfileobj(source, member)
-        archive.seek(0)
-        return archive
-    except Exception:
-        archive.close()
-        raise
-
-
-@api.post("/download/<token>/all")
 @api.route("/download/<token>/<int:file_id>", methods=["GET", "POST"])
 @limiter.limit("60 per hour")
-def download(token, file_id=None):
+def download(token, file_id):
     if not _valid_token(token):
         return _json({"error": "Invalid share token."}, 404)
     try:
@@ -211,22 +184,15 @@ def download(token, file_id=None):
         return _json({"error": "Use POST for one-time downloads."}, 405)
     if share.share_type != "file":
         return _json({"error": "File not found."}, 404)
-    files = share.files
+    file = next((item for item in share.files if item.id == file_id), None)
+    if file is None:
+        return _json({"error": "File not found."}, 404)
     storage = current_app.extensions["storage"]
-    if file_id is not None and share.delete_after_download and len(files) > 1:
-        return _json({"error": "Download all files together for this one-time share."}, 409)
     handle = None
     try:
-        if file_id is None:
-            handle = _bundle(files, storage)
-            name, mime = "QuickDrop.zip", "application/zip"
-        else:
-            file = next((f for f in files if f.id == file_id), None)
-            if file is None:
-                return _json({"error": "File not found."}, 404)
-            handle = storage.open(file.blob_name)
-            name, mime = file.original_filename, file.content_type
-        response = send_file(handle, mimetype=mime, as_attachment=True, download_name=name)
+        handle = storage.open(file.blob_name)
+        response = send_file(handle, mimetype=file.content_type, as_attachment=True,
+                             download_name=file.original_filename)
         response.headers["Cache-Control"] = "no-store"
         if share.delete_after_download:
             if not _claim_once(share):

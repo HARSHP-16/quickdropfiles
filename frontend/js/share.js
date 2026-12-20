@@ -22,7 +22,9 @@ async function apiResponse(path, method = 'GET') {
   }
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    throw new Error(detail.error || 'The request failed. Please try again.');
+    const error = new Error(detail.error || 'The request failed. Please try again.');
+    error.status = response.status;
+    throw error;
   }
   return response;
 }
@@ -95,30 +97,12 @@ function renderText(share, status) {
 
 function renderFiles(share, status) {
   const once = share.delete_after_download;
-  const bundled = once && share.files.length > 1;
   if (once) {
-    app.append(oneTimeNotice(bundled
-      ? 'One download is available. All files are included in one ZIP. Starting the download closes this link.'
-      : 'One download is available. Starting the download closes this link.'));
+    app.append(oneTimeNotice('Downloading one file deletes the entire share.'));
   }
 
-  function download(label, path, name, extraClass = '') {
-    return action(label, async button => {
-      const response = await apiResponse(path, 'POST');
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = name;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      setStatus(status, once ? 'Download started. This link is now closed.' : 'Download started.', 'ok');
-      button.disabled = once;
-    }, status, extraClass);
-  }
-
-  const group = element('div', undefined, 'file-group');
+  const group = element('fieldset', undefined, 'file-group');
+  group.setAttribute('aria-label', 'Files to download');
   for (const file of share.files) {
     const row = element('div', undefined, 'file');
     const icon = element('div', undefined, 'file-icon');
@@ -133,18 +117,31 @@ function renderFiles(share, status) {
     if (ext) meta.append(element('span', ext, 'ext-badge'));
     info.append(nameEl, meta);
 
-    row.append(icon, info);
-    if (!bundled) row.append(download('Download', file.download_url, file.name));
+    const download = action('Download', async button => {
+      if (once) group.disabled = true;
+      let response;
+      try {
+        response = await apiResponse(file.download_url, 'POST');
+      } catch (err) {
+        group.disabled = err.status === 410;
+        throw err;
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setStatus(status, once ? 'Download started. The entire share has been deleted.' : 'Download started.');
+      button.disabled = once;
+    }, status);
+    download.setAttribute('aria-label', `Download ${file.name}`);
+    row.append(icon, info, download);
     group.append(row);
   }
   app.append(group);
-
-  if (share.files.length > 1) {
-    const wrap = element('div', undefined, 'bundle-wrap');
-    const zipBtn = download('Download all as ZIP', '/api/download/' + token + '/all', 'QuickDrop.zip', 'button-block');
-    wrap.append(zipBtn);
-    app.append(wrap);
-  }
 }
 
 async function load() {

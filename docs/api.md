@@ -4,6 +4,6 @@
 
 `GET /api/share/<token>` returns metadata and reusable text. For one-time text, the content is null. An explicit `POST /api/consume/<token>` returns the one-time text and closes the share. For reusable text the same endpoint records a copy.
 
-`GET /api/download/<token>/<file_id>` downloads a reusable file. One-time single-file downloads require POST. For a one-time share with multiple files, use `POST /api/download/<token>/all` to receive one ZIP. This endpoint also supports reusable file shares. The server closes a one-time share when it serves the prepared download. If the connection breaks afterward, the link is already closed.
+`POST /api/download/<token>/<file_id>` downloads the chosen file with its original filename. Reusable shares also accept GET. For a one-time share, the first download closes the link and deletes all files in the share. If the connection breaks after the server starts the download, the link is already closed.
 
 `GET /api/lookup/<code>` resolves a formatted code.
