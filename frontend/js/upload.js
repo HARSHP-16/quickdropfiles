@@ -14,6 +14,16 @@ const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_TEXT_BYTES = 1024 * 1024;
 let chosen = [];
 
+// The hosted homepage and API run separately. Wake the API while the visitor picks a file.
+if (API_BASE_URL && new URL(API_BASE_URL, location.href).origin !== location.origin) {
+  fetch(`${API_BASE_URL}/`, {
+    method: 'HEAD',
+    mode: 'no-cors',
+    credentials: 'omit',
+    cache: 'no-store',
+  }).catch(() => {}); // Uploads proceed independently if the warm-up request fails.
+}
+
 function renderFiles() {
   list.replaceChildren();
   const totalBytes = chosen.reduce((sum, file) => sum + file.size, 0);
